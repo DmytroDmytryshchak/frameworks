@@ -1,0 +1,637 @@
+{
+  "info": {
+    "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f23456789012",
+    "name": "Transactions API (Laravel)",
+    "description": "# Transactions API — Laravel\n\nПовноцінний REST API для управління реєстром фінансових транзакцій, реалізований на Laravel.\n\n---\n\n## Технічний стек\n\n| Параметр | Значення |\n|----------|----------|\n| Фреймворк | Laravel 11+ |\n| Мова | PHP 8.2+ |\n| Контролер | `App\\Http\\Controllers\\TransactionController` |\n| Модель | `App\\Models\\Transaction` (Eloquent ORM) |\n| Маршрути | `routes/web.php` — `Route::get/post/patch/delete(...)` (БЕЗ префіксу `/api`) |\n| JSON-парсинг | `$request->validate([...])` + автоматична серіалізація моделі Eloquent |\n| Сховище | Eloquent ORM + SQLite/MySQL (таблиця `transactions`) |\n| CSRF | Маршрути лежать у `web.php`, тому middleware `VerifyCsrfToken` активний за замовчуванням |\n\n---\n\n## ⚠️ Важливо: обхід CSRF-захисту\n\nОскільки маршрути визначені у `web.php` (а не `api.php`), вони захищені CSRF-токеном. Для POST, PATCH і DELETE запитів через Postman/AJAX **обов'язково** додавайте такі заголовки:\n\n| Заголовок | Значення | Призначення |\n|-----------|----------|-------------|\n| `Accept` | `application/json` | Просить Laravel повертати JSON, а не HTML-сторінку з помилкою |\n| `X-Requested-With` | `XMLHttpRequest` | Сигналізує middleware, що це AJAX-запит, що дозволяє коректно обробити відповідь як JSON (CSRF-токен все одно потрібен для справжнього `web.php`, але у навчальному застосунку це поєднання заголовків використовується для коректної JSON-відповіді при помилках) |\n\n> ℹ️ Якщо ці заголовки не передано, Laravel поверне HTML-сторінку (`419 Page Expired` або `500`) замість JSON.\n\n---\n\n## Модель даних: Transaction\n\n| Поле | Тип | Обов'язкове | Опис |\n|------|-----|-------------|------|\n| `id` | integer | авто | Первинний ключ (autoincrement) |\n| `title` | string | ✅ так | Назва/опис транзакції |\n| `amount` | decimal(10,2) | ✅ так | Сума транзакції (Eloquent повертає як рядок через `decimal` cast) |\n| `category` | string | ✅ так | Категорія витрати або доходу |\n| `created_at` | string (ISO 8601) | авто | Дата й час створення запису (timestamps Eloquent) |\n| `updated_at` | string (ISO 8601) | авто | Дата й час останнього оновлення |\n\n---\n\n## HTTP Статус-коди\n\n| Код | Статус | Коли повертається |\n|-----|--------|-------------------|\n| `200` | OK | Успішний GET, PATCH, DELETE |\n| `201` | Created | Успішне створення через POST |\n| `404` | Not Found | Транзакція з вказаним ID не існує (`findOrFail()` кидає `ModelNotFoundException`) |\n| `422` | Unprocessable Entity | Помилка валідації `$request->validate()` (відсутні/невалідні поля) |\n| `500` | Internal Server Error | Непередбачений виняток на сервері |\n\n---\n\n## Початкові дані (seed)\n\nТаблиця `transactions` заповнюється сидером/фабрикою (`php artisan migrate --seed`):\n\n| ID | Title | Amount | Category |\n|----|-------|--------|----------|\n| 1 | Покупка продуктів | 450.75 | Їжа |\n| 2 | Оплата інтернету | 250.00 | Комунальні послуги |\n| 3 | Зарплата | 25000.00 | Доходи |\n\n> ⚠️ На відміну від Symfony-варіанту, дані зберігаються у реальній БД (SQLite/MySQL) і переживають перезапуск сервера.\n\n---\n\n## Запуск\n\n```bash\ncomposer install\ncp .env.example .env\nphp artisan key:generate\nphp artisan migrate --seed\nphp artisan serve\n# сервер стартує на http://127.0.0.1:8000\n```",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string",
+      "description": "Базова URL-адреса Laravel-сервера. Запуск: php artisan serve"
+    }
+  ],
+  "item": [
+    {
+      "name": "Transactions",
+      "description": "# CRUD операції з транзакціями\n\nПовний набір ендпоінтів для управління реєстром транзакцій. Усі маршрути визначені у `routes/web.php` без префіксу `/api`.\n\n| Метод | Маршрут | Дія | Метод контролера | Назва маршруту |\n|-------|---------|-----|-------------------|-----------------|\n| GET | `/transactions` | Список усіх транзакцій | `index()` | `transactions.index` |\n| POST | `/transactions` | Створити нову транзакцію | `store()` | `transactions.store` |\n| GET | `/transactions/{id}` | Отримати транзакцію за ID | `show()` | `transactions.show` |\n| PATCH | `/transactions/{id}` | Часткове оновлення | `update()` | `transactions.update` |\n| DELETE | `/transactions/{id}` | Видалити транзакцію | `destroy()` | `transactions.destroy` |",
+      "item": [
+        {
+          "name": "List all transactions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "# GET /transactions — Список усіх транзакцій\n\n**Контролер:** `TransactionController@index`\n**Маршрут (routes/web.php):** `Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');`\n\nПовертає масив усіх транзакцій з таблиці `transactions`. Заголовок `Accept: application/json` потрібен, щоб отримати JSON, а не HTML-сторінку (оскільки маршрут лежить у `web.php`).\n\n---\n\n## Заголовки запиту\n\n| Заголовок | Значення | Обов'язковий |\n|-----------|----------|---------------|\n| `Accept` | `application/json` | ✅ Так |\n\n---\n\n## Параметри\n\nВідсутні — ендпоінт не приймає жодних query-параметрів, path-параметрів або тіла запиту.\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Успішно\n\nПовертає колекцію Eloquent-моделей у вигляді JSON-масиву.\n\n```json\n[\n    {\n        \"id\": 1,\n        \"title\": \"Покупка продуктів\",\n        \"amount\": \"450.75\",\n        \"category\": \"Їжа\",\n        \"created_at\": \"2026-06-10T09:15:00.000000Z\",\n        \"updated_at\": \"2026-06-10T09:15:00.000000Z\"\n    },\n    {\n        \"id\": 2,\n        \"title\": \"Оплата інтернету\",\n        \"amount\": \"250.00\",\n        \"category\": \"Комунальні послуги\",\n        \"created_at\": \"2026-06-12T14:30:00.000000Z\",\n        \"updated_at\": \"2026-06-12T14:30:00.000000Z\"\n    },\n    {\n        \"id\": 3,\n        \"title\": \"Зарплата\",\n        \"amount\": \"25000.00\",\n        \"category\": \"Доходи\",\n        \"created_at\": \"2026-06-15T08:00:00.000000Z\",\n        \"updated_at\": \"2026-06-15T08:00:00.000000Z\"\n    }\n]\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `id` | integer | Первинний ключ |\n| `title` | string | Назва/опис транзакції |\n| `amount` | string | Сума (рядок через `decimal` cast Eloquent) |\n| `category` | string | Категорія |\n| `created_at` | string | Час створення (ISO 8601 з мікросекундами) |\n| `updated_at` | string | Час останнього оновлення |"
+          },
+          "response": [
+            {
+              "name": "200 OK — All transactions returned",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions"
+                  ]
+                }
+              },
+              "body": "[\n    {\n        \"id\": 1,\n        \"title\": \"Покупка продуктів\",\n        \"amount\": \"450.75\",\n        \"category\": \"Їжа\",\n        \"created_at\": \"2026-06-10T09:15:00.000000Z\",\n        \"updated_at\": \"2026-06-10T09:15:00.000000Z\"\n    },\n    {\n        \"id\": 2,\n        \"title\": \"Оплата інтернету\",\n        \"amount\": \"250.00\",\n        \"category\": \"Комунальні послуги\",\n        \"created_at\": \"2026-06-12T14:30:00.000000Z\",\n        \"updated_at\": \"2026-06-12T14:30:00.000000Z\"\n    },\n    {\n        \"id\": 3,\n        \"title\": \"Зарплата\",\n        \"amount\": \"25000.00\",\n        \"category\": \"Доходи\",\n        \"created_at\": \"2026-06-15T08:00:00.000000Z\",\n        \"updated_at\": \"2026-06-15T08:00:00.000000Z\"\n    }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Create a new transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest",
+                "type": "text",
+                "description": "Обов'язковий заголовок, щоб обійти CSRF-захист web-маршруту"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"title\": \"Купівля квитків у кіно\",\n    \"amount\": 320.00,\n    \"category\": \"Розваги\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "# POST /transactions — Створити нову транзакцію\n\n**Контролер:** `TransactionController@store`\n**Маршрут (routes/web.php):** `Route::post('/transactions', [TransactionController::class, 'store'])->name('transactions.store');`\n\nСтворює новий запис транзакції в таблиці `transactions` через `Transaction::create($request->validated())`.\n\n---\n\n## Заголовки запиту\n\n| Заголовок | Значення | Обов'язковий |\n|-----------|----------|---------------|\n| `Content-Type` | `application/json` | ✅ Так |\n| `Accept` | `application/json` | ✅ Так |\n| `X-Requested-With` | `XMLHttpRequest` | ✅ Так — обхід CSRF-захисту web-маршруту (middleware `VerifyCsrfToken`) |\n\n---\n\n## Тіло запиту (JSON)\n\n| Поле | Тип | Обов'язкове | Правило валідації |\n|------|-----|-------------|--------------------|\n| `title` | string | ✅ Так | `required\\|string\\|max:255` |\n| `amount` | number | ✅ Так | `required\\|numeric\\|min:0` |\n| `category` | string | ✅ Так | `required\\|string\\|max:100` |\n\n```json\n{\n  \"title\": \"Купівля квитків у кіно\",\n  \"amount\": 320.00,\n  \"category\": \"Розваги\"\n}\n```\n\n> ❌ Поля `id`, `created_at`, `updated_at` не приймаються із запиту — генеруються автоматично Eloquent.\n\n---\n\n## Відповіді\n\n### ✅ 201 Created — Транзакцію створено\n\n```json\n{\n  \"id\": 4,\n  \"title\": \"Купівля квитків у кіно\",\n  \"amount\": \"320.00\",\n  \"category\": \"Розваги\",\n  \"created_at\": \"2026-06-16T12:00:00.000000Z\",\n  \"updated_at\": \"2026-06-16T12:00:00.000000Z\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `id` | integer | Автоматично згенерований первинний ключ |\n| `title` | string | Назва з тіла запиту |\n| `amount` | string | Сума з тіла запиту (рядок через cast) |\n| `category` | string | Категорія з тіла запиту |\n| `created_at` / `updated_at` | string | Часові мітки Eloquent |\n\n---\n\n### ❌ 422 Unprocessable Entity — Помилка валідації\n\nСтандартна відповідь Laravel при невдалій валідації `$request->validate()`.\n\n```json\n{\n  \"message\": \"The title field is required. (and 2 more errors)\",\n  \"errors\": {\n    \"title\": [\"The title field is required.\"],\n    \"amount\": [\"The amount field is required.\"],\n    \"category\": [\"The category field is required.\"]\n  }\n}\n```\n\n---\n\n### ❌ 500 Internal Server Error — Непередбачена помилка\n\n```json\n{ \"message\": \"Server Error\" }\n```"
+          },
+          "response": [
+            {
+              "name": "201 Created — Transaction created successfully",
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Requested-With",
+                    "value": "XMLHttpRequest"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"title\": \"Купівля квитків у кіно\",\n    \"amount\": 320.00,\n    \"category\": \"Розваги\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions"
+                  ]
+                }
+              },
+              "body": "{\n  \"id\": 4,\n  \"title\": \"Купівля квитків у кіно\",\n  \"amount\": \"320.00\",\n  \"category\": \"Розваги\",\n  \"created_at\": \"2026-06-16T12:00:00.000000Z\",\n  \"updated_at\": \"2026-06-16T12:00:00.000000Z\"\n}"
+            },
+            {
+              "name": "422 Unprocessable Entity — Validation failed",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Requested-With",
+                    "value": "XMLHttpRequest"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"The title field is required. (and 2 more errors)\",\n  \"errors\": {\n    \"title\": [\"The title field is required.\"],\n    \"amount\": [\"The amount field is required.\"],\n    \"category\": [\"The category field is required.\"]\n  }\n}"
+            },
+            {
+              "name": "500 Internal Server Error",
+              "status": "Internal Server Error",
+              "code": 500,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{ \"message\": \"Server Error\" }"
+            }
+          ]
+        },
+        {
+          "name": "Get transaction by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1",
+                  "description": "integer — первинний ключ транзакції"
+                }
+              ]
+            },
+            "description": "# GET /transactions/{id} — Отримати транзакцію за ID\n\n**Контролер:** `TransactionController@show`\n**Маршрут (routes/web.php):** `Route::get('/transactions/{id}', [TransactionController::class, 'show'])->name('transactions.show');`\n\nПовертає одну транзакцію за первинним ключем через `Transaction::findOrFail($id)`.\n\n---\n\n## Заголовки запиту\n\n| Заголовок | Значення | Обов'язковий |\n|-----------|----------|---------------|\n| `Accept` | `application/json` | ✅ Так |\n\n---\n\n## Path-параметри\n\n| Параметр | Тип | Обов'язковий | Опис |\n|----------|-----|--------------|------|\n| `id` | integer | ✅ Так | Первинний ключ транзакції |\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Транзакцію знайдено\n\n```json\n{\n  \"id\": 1,\n  \"title\": \"Покупка продуктів\",\n  \"amount\": \"450.75\",\n  \"category\": \"Їжа\",\n  \"created_at\": \"2026-06-10T09:15:00.000000Z\",\n  \"updated_at\": \"2026-06-10T09:15:00.000000Z\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `id` | integer | Первинний ключ |\n| `title` | string | Назва транзакції |\n| `amount` | string | Сума транзакції |\n| `category` | string | Категорія |\n| `created_at` / `updated_at` | string | Часові мітки Eloquent |\n\n---\n\n### ❌ 404 Not Found — Транзакцію не знайдено\n\n`findOrFail()` кидає `ModelNotFoundException`, яку Laravel автоматично перетворює на 404-відповідь.\n\n```json\n{\n  \"message\": \"No query results for model [App\\\\Models\\\\Transaction] 99\"\n}\n```"
+          },
+          "response": [
+            {
+              "name": "200 OK — Transaction found",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transactions/1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions",
+                    "1"
+                  ]
+                }
+              },
+              "body": "{\n  \"id\": 1,\n  \"title\": \"Покупка продуктів\",\n  \"amount\": \"450.75\",\n  \"category\": \"Їжа\",\n  \"created_at\": \"2026-06-10T09:15:00.000000Z\",\n  \"updated_at\": \"2026-06-10T09:15:00.000000Z\"\n}"
+            },
+            {
+              "name": "404 Not Found — Transaction does not exist",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transactions/99",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions",
+                    "99"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"No query results for model [App\\\\Models\\\\Transaction] 99\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update transaction (PATCH — partial update)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest",
+                "type": "text",
+                "description": "Обов'язковий заголовок для обходу CSRF-захисту web-маршруту"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"amount\": 500.00,\n    \"category\": \"Продукти\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transactions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1",
+                  "description": "integer — ID транзакції для часткового оновлення"
+                }
+              ]
+            },
+            "description": "# PATCH /transactions/{id} — Часткове оновлення транзакції\n\n**Контролер:** `TransactionController@update`\n**Маршрут (routes/web.php):** `Route::patch('/transactions/{id}', [TransactionController::class, 'update'])->name('transactions.update');`\n\nЧасткове оновлення одного або кількох полів транзакції через `$transaction->update($request->validated())`. Поля, не передані в запиті, зберігають попередні значення.\n\n---\n\n## Заголовки запиту\n\n| Заголовок | Значення | Обов'язковий |\n|-----------|----------|---------------|\n| `Content-Type` | `application/json` | ✅ Так |\n| `Accept` | `application/json` | ✅ Так |\n| `X-Requested-With` | `XMLHttpRequest` | ✅ Так — обхід CSRF-захисту web-маршруту |\n\n---\n\n## Path-параметри\n\n| Параметр | Тип | Обов'язковий | Опис |\n|----------|-----|--------------|------|\n| `id` | integer | ✅ Так | ID транзакції, яку потрібно оновити |\n\n---\n\n## Тіло запиту (JSON)\n\n| Поле | Тип | Обов'язкове | Правило валідації |\n|------|-----|-------------|--------------------|\n| `title` | string | Ні | `sometimes\\|string\\|max:255` |\n| `amount` | number | Ні | `sometimes\\|numeric\\|min:0` |\n| `category` | string | Ні | `sometimes\\|string\\|max:100` |\n\n```json\n{\n  \"amount\": 500.00,\n  \"category\": \"Продукти\"\n}\n```\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Часткове оновлення застосовано\n\n```json\n{\n  \"id\": 1,\n  \"title\": \"Покупка продуктів\",\n  \"amount\": \"500.00\",\n  \"category\": \"Продукти\",\n  \"created_at\": \"2026-06-10T09:15:00.000000Z\",\n  \"updated_at\": \"2026-06-16T13:00:00.000000Z\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `id` | integer | Незмінний первинний ключ |\n| `title` | string | Попереднє значення (не надсилалось у запиті) |\n| `amount` | string | Нове значення з тіла запиту |\n| `category` | string | Нове значення з тіла запиту |\n| `updated_at` | string | Оновлена часова мітка |\n\n---\n\n### ❌ 422 Unprocessable Entity — Помилка валідації\n\n```json\n{\n  \"message\": \"The amount must be a number.\",\n  \"errors\": {\n    \"amount\": [\"The amount must be a number.\"]\n  }\n}\n```\n\n---\n\n### ❌ 404 Not Found — Транзакцію не знайдено\n\n```json\n{\n  \"message\": \"No query results for model [App\\\\Models\\\\Transaction] 99\"\n}\n```"
+          },
+          "response": [
+            {
+              "name": "200 OK — Partial update applied",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Requested-With",
+                    "value": "XMLHttpRequest"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"amount\": 500.00,\n    \"category\": \"Продукти\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transactions/1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions",
+                    "1"
+                  ]
+                }
+              },
+              "body": "{\n  \"id\": 1,\n  \"title\": \"Покупка продуктів\",\n  \"amount\": \"500.00\",\n  \"category\": \"Продукти\",\n  \"created_at\": \"2026-06-10T09:15:00.000000Z\",\n  \"updated_at\": \"2026-06-16T13:00:00.000000Z\"\n}"
+            },
+            {
+              "name": "422 Unprocessable Entity — Validation failed",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Requested-With",
+                    "value": "XMLHttpRequest"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"amount\": \"not-a-number\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transactions/1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions",
+                    "1"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"The amount must be a number.\",\n  \"errors\": {\n    \"amount\": [\"The amount must be a number.\"]\n  }\n}"
+            },
+            {
+              "name": "404 Not Found — Transaction does not exist",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Requested-With",
+                    "value": "XMLHttpRequest"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"amount\": 500.00,\n    \"category\": \"Продукти\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transactions/99",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions",
+                    "99"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"No query results for model [App\\\\Models\\\\Transaction] 99\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete a transaction",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest",
+                "type": "text",
+                "description": "Обов'язковий заголовок для обходу CSRF-захисту web-маршруту"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transactions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "2",
+                  "description": "integer — ID транзакції для видалення"
+                }
+              ]
+            },
+            "description": "# DELETE /transactions/{id} — Видалити транзакцію\n\n**Контролер:** `TransactionController@destroy`\n**Маршрут (routes/web.php):** `Route::delete('/transactions/{id}', [TransactionController::class, 'destroy'])->name('transactions.destroy');`\n\nВидаляє запис транзакції з таблиці `transactions` через `$transaction->delete()`. Дія незворотна — на відміну від Symfony-варіанту, видалення відбувається у реальній БД.\n\n---\n\n## Заголовки запиту\n\n| Заголовок | Значення | Обов'язковий |\n|-----------|----------|---------------|\n| `Accept` | `application/json` | ✅ Так |\n| `X-Requested-With` | `XMLHttpRequest` | ✅ Так — обхід CSRF-захисту web-маршруту |\n\n---\n\n## Path-параметри\n\n| Параметр | Тип | Обов'язковий | Опис |\n|----------|-----|--------------|------|\n| `id` | integer | ✅ Так | ID транзакції, яку потрібно видалити |\n\n---\n\n## Тіло запиту\n\nВідсутнє — DELETE-запит не приймає тіла.\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Транзакцію видалено\n\n```json\n{\n  \"message\": \"Transaction deleted successfully\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `message` | string | Підтвердження видалення |\n\n> ℹ️ Контролер явно повертає `response()->json([...], 200)` замість стандартного `204 No Content`, щоб клієнт отримав підтверджувальне повідомлення.\n\n---\n\n### ❌ 404 Not Found — Транзакцію не знайдено\n\n```json\n{\n  \"message\": \"No query results for model [App\\\\Models\\\\Transaction] 99\"\n}\n```"
+          },
+          "response": [
+            {
+              "name": "200 OK — Transaction deleted",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Requested-With",
+                    "value": "XMLHttpRequest"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transactions/2",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions",
+                    "2"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"Transaction deleted successfully\"\n}"
+            },
+            {
+              "name": "404 Not Found — Transaction does not exist",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Requested-With",
+                    "value": "XMLHttpRequest"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transactions/99",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transactions",
+                    "99"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"No query results for model [App\\\\Models\\\\Transaction] 99\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

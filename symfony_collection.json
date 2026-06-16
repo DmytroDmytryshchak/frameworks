@@ -1,0 +1,586 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Transactions API (Symfony)",
+    "description": "# Transactions API — Symfony\n\nПовноцінний REST API для управління реєстром фінансових транзакцій, реалізований на Symfony.\n\n---\n\n## Технічний стек\n\n| Параметр | Значення |\n|----------|----------|\n| Фреймворк | Symfony 7+ |\n| Мова | PHP 8.2+ |\n| Контролер | `App\\Controller\\TransactionController` |\n| Маршрути | PHP-атрибути `#[Route]` на методах контролера |\n| Префікс маршрутів | `/api` через `#[Route('/api', name: 'api_')]` на класі |\n| JSON-парсинг | `json_decode($request->getContent(), true)` + `json_last_error()` |\n| Сховище | In-memory масив (без БД) |\n\n---\n\n## Модель даних: Transaction\n\n| Поле | Тип | Обов'язкове | Опис |\n|------|-----|-------------|------|\n| `id` | integer | авто | Унікальний ідентифікатор (генерується як `count($transactions) + 1`) |\n| `title` | string | ✅ так | Назва/опис транзакції |\n| `amount` | number | ✅ так | Сума транзакції |\n| `category` | string | ✅ так | Категорія витрати або доходу |\n| `createdAt` | string (ISO 8601) | авто | Дата й час створення запису |\n\n---\n\n## HTTP Статус-коди\n\n| Код | Статус | Коли повертається |\n|-----|--------|-------------------|\n| `200` | OK | Успішний GET, PATCH, DELETE |\n| `201` | Created | Успішне створення через POST |\n| `400` | Bad Request | Невалідний JSON, або відсутні/порожні обов'язкові поля |\n| `404` | Not Found | Транзакція з вказаним ID не існує |\n| `500` | Internal Server Error | Виняток перехоплено в блоці `catch (\\Exception $e)` |\n\n---\n\n## Початкові дані (seed)\n\nКонтролер ініціалізується з 3 записами в пам'яті (`private array $transactions`):\n\n| ID | Title | Amount | Category |\n|----|-------|--------|----------|\n| 1 | Покупка продуктів | 450.75 | Їжа |\n| 2 | Оплата інтернету | 250.00 | Комунальні послуги |\n| 3 | Зарплата | 25000.00 | Доходи |\n\n> ⚠️ Дані зберігаються в масиві всередині контролера. Усі зміни скидаються при перезапуску сервера.\n\n---\n\n## Запуск\n\n```bash\ncomposer install\nsymfony serve --no-tls\n# або без Symfony CLI:\nphp -S localhost:8000 -t public/\n```\n\n> ⚠️ `symfony serve` за замовчуванням запускає HTTPS на `https://127.0.0.1:8000`. Використовуйте `symfony serve --no-tls` для HTTP.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "type": "string",
+      "description": "Базова URL-адреса Symfony-сервера. Запуск: symfony serve --no-tls або php -S localhost:8000 -t public/"
+    }
+  ],
+  "item": [
+    {
+      "name": "Transactions",
+      "description": "# CRUD операції з транзакціями\n\nПовний набір ендпоінтів для управління реєстром транзакцій.\n\n| Метод | Маршрут | Дія | Метод контролера | Атрибут Route |\n|-------|---------|-----|-------------------|----------------|\n| GET | `/api/transactions` | Список усіх транзакцій | `index()` | `transactions_index` |\n| POST | `/api/transactions` | Створити нову транзакцію | `create()` | `transactions_create` |\n| GET | `/api/transactions/{id}` | Отримати транзакцію за ID | `show()` | `transactions_show` |\n| PATCH | `/api/transactions/{id}` | Часткове оновлення | `update()` | `transactions_update` |\n| DELETE | `/api/transactions/{id}` | Видалити транзакцію | `delete()` | `transactions_delete` |",
+      "item": [
+        {
+          "name": "List all transactions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transactions"
+              ]
+            },
+            "description": "# GET /api/transactions — Список усіх транзакцій\n\n**Контролер:** `TransactionController@index`\n**Атрибут:** `#[Route('/transactions', name: 'transactions_index', methods: ['GET'])]`\n\nПовертає масив усіх транзакцій, зареєстрованих у системі. Параметри та тіло запиту не потрібні.\n\n---\n\n## Заголовки запиту\n\nНе потрібні — ендпоінт не вимагає жодних заголовків.\n\n---\n\n## Параметри\n\nВідсутні — ендпоінт не приймає жодних query-параметрів, path-параметрів або тіла запиту.\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Успішно\n\nПовертає об'єкт з полем `status: \"success\"` та масивом `data` усіх транзакцій.\n\n```json\n{\n  \"status\": \"success\",\n  \"data\": [\n    { \"id\": 1, \"title\": \"Покупка продуктів\", \"amount\": 450.75, \"category\": \"Їжа\", \"createdAt\": \"2026-06-10T09:15:00+00:00\" },\n    { \"id\": 2, \"title\": \"Оплата інтернету\", \"amount\": 250.00, \"category\": \"Комунальні послуги\", \"createdAt\": \"2026-06-12T14:30:00+00:00\" },\n    { \"id\": 3, \"title\": \"Зарплата\", \"amount\": 25000.00, \"category\": \"Доходи\", \"createdAt\": \"2026-06-15T08:00:00+00:00\" }\n  ]\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `status` | string | Завжди `\"success\"` для цього ендпоінту |\n| `data` | array | Масив об'єктів Transaction (може бути порожнім `[]`) |\n| `data[].id` | integer | Унікальний ідентифікатор транзакції |\n| `data[].title` | string | Назва/опис транзакції |\n| `data[].amount` | number | Сума транзакції |\n| `data[].category` | string | Категорія |\n| `data[].createdAt` | string | Дата й час створення (ISO 8601) |"
+          },
+          "response": [
+            {
+              "name": "200 OK — All transactions returned",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions"
+                  ]
+                }
+              },
+              "body": "{\n  \"status\": \"success\",\n  \"data\": [\n    { \"id\": 1, \"title\": \"Покупка продуктів\", \"amount\": 450.75, \"category\": \"Їжа\", \"createdAt\": \"2026-06-10T09:15:00+00:00\" },\n    { \"id\": 2, \"title\": \"Оплата інтернету\", \"amount\": 250.00, \"category\": \"Комунальні послуги\", \"createdAt\": \"2026-06-12T14:30:00+00:00\" },\n    { \"id\": 3, \"title\": \"Зарплата\", \"amount\": 25000.00, \"category\": \"Доходи\", \"createdAt\": \"2026-06-15T08:00:00+00:00\" }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create a new transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"title\": \"Купівля квитків у кіно\",\n    \"amount\": 320.00,\n    \"category\": \"Розваги\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transactions"
+              ]
+            },
+            "description": "# POST /api/transactions — Створити нову транзакцію\n\n**Контролер:** `TransactionController@create`\n**Атрибут:** `#[Route('/transactions', name: 'transactions_create', methods: ['POST'])]`\n\nСтворює новий запис транзакції в системі. Symfony парсить тіло запиту через `json_decode($request->getContent(), true)`. Валідність JSON перевіряється через `json_last_error()`. ID генерується автоматично як `count($transactions) + 1`.\n\n---\n\n## Заголовки запиту\n\n| Заголовок | Значення | Обов'язковий |\n|-----------|----------|---------------|\n| `Content-Type` | `application/json` | ✅ Так |\n| `Accept` | `application/json` | ✅ Так (щоб помилки валідації повертались у форматі JSON) |\n\n---\n\n## Тіло запиту (JSON)\n\n| Поле | Тип | Обов'язкове | Опис |\n|------|-----|-------------|------|\n| `title` | string | ✅ Так | Назва транзакції. Не може бути порожнім рядком |\n| `amount` | number | ✅ Так | Сума транзакції. Має бути числом |\n| `category` | string | ✅ Так | Категорія. Не може бути порожнім рядком |\n\n```json\n{\n  \"title\": \"Купівля квитків у кіно\",\n  \"amount\": 320.00,\n  \"category\": \"Розваги\"\n}\n```\n\n> ❌ Поле `id` не приймається із запиту — воно генерується автоматично.\n\n---\n\n## Відповіді\n\n### ✅ 201 Created — Транзакцію створено\n\nПовертає об'єкт новоствореної транзакції з присвоєним ID.\n\n```json\n{\n  \"id\": 4,\n  \"title\": \"Купівля квитків у кіно\",\n  \"amount\": 320.00,\n  \"category\": \"Розваги\",\n  \"createdAt\": \"2026-06-16T12:00:00+00:00\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `id` | integer | Автоматично згенерований ідентифікатор |\n| `title` | string | Назва з тіла запиту |\n| `amount` | number | Сума з тіла запиту |\n| `category` | string | Категорія з тіла запиту |\n| `createdAt` | string | Час створення (ISO 8601) |\n\n---\n\n### ❌ 400 Bad Request — Невалідний JSON\n\n`json_last_error() !== JSON_ERROR_NONE` — тіло запиту не є валідним JSON.\n\n```json\n{ \"error\": \"Invalid JSON format\" }\n```\n\n---\n\n### ❌ 400 Bad Request — Відсутні обов'язкові поля\n\nОдне або декілька полів (`title`, `amount`, `category`) відсутні або є порожніми.\n\n```json\n{\n  \"error\": \"Validation failed\",\n  \"details\": \"Fields \\\"title\\\", \\\"amount\\\" and \\\"category\\\" are required\"\n}\n```\n\n---\n\n### ❌ 500 Internal Server Error — Непередбачена помилка\n\nВиняток перехоплено блоком `catch (\\Exception $e)`.\n\n```json\n{ \"error\": \"Server error\" }\n```"
+          },
+          "response": [
+            {
+              "name": "201 Created — Transaction created successfully",
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"title\": \"Купівля квитків у кіно\",\n    \"amount\": 320.00,\n    \"category\": \"Розваги\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions"
+                  ]
+                }
+              },
+              "body": "{\n  \"id\": 4,\n  \"title\": \"Купівля квитків у кіно\",\n  \"amount\": 320.00,\n  \"category\": \"Розваги\",\n  \"createdAt\": \"2026-06-16T12:00:00+00:00\"\n}"
+            },
+            {
+              "name": "400 Bad Request — Invalid JSON",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ invalid json }"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions"
+                  ]
+                }
+              },
+              "body": "{\n  \"error\": \"Invalid JSON format\"\n}"
+            },
+            {
+              "name": "400 Bad Request — Validation failed (missing fields)",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"title\": \"Купівля квитків у кіно\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions"
+                  ]
+                }
+              },
+              "body": "{\n  \"error\": \"Validation failed\",\n  \"details\": \"Fields \\\"title\\\", \\\"amount\\\" and \\\"category\\\" are required\"\n}"
+            },
+            {
+              "name": "500 Internal Server Error",
+              "status": "Internal Server Error",
+              "code": 500,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Server error\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get transaction by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/transactions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transactions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1",
+                  "description": "integer — унікальний ідентифікатор транзакції"
+                }
+              ]
+            },
+            "description": "# GET /api/transactions/{id} — Отримати транзакцію за ID\n\n**Контролер:** `TransactionController@show`\n**Атрибут:** `#[Route('/transactions/{id}', name: 'transactions_show', methods: ['GET'])]`\n\nПовертає детальну інформацію про одну конкретну транзакцію за її числовим ідентифікатором. Пошук виконується приватним методом `findTransactionById(int $id)` — перебір масиву `$transactions` з порівнянням `===`.\n\n---\n\n## Заголовки запиту\n\nНе потрібні — ендпоінт не вимагає жодних заголовків.\n\n---\n\n## Path-параметри\n\n| Параметр | Тип | Обов'язковий | Опис |\n|----------|-----|--------------|------|\n| `id` | integer | ✅ Так | Унікальний числовий ID транзакції |\n\n> ⚠️ Symfony автоматично типізує `{id}` як `int` завдяки оголошенню `show(int $id)`. Якщо передано нечислове значення — фреймворк поверне помилку маршрутизації.\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Транзакцію знайдено\n\nПовертає об'єкт транзакції **без обгортки** (прямо, без поля `status` або `data`).\n\n```json\n{\n  \"id\": 1,\n  \"title\": \"Покупка продуктів\",\n  \"amount\": 450.75,\n  \"category\": \"Їжа\",\n  \"createdAt\": \"2026-06-10T09:15:00+00:00\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `id` | integer | Ідентифікатор транзакції |\n| `title` | string | Назва транзакції |\n| `amount` | number | Сума транзакції |\n| `category` | string | Категорія |\n| `createdAt` | string | Дата й час створення (ISO 8601) |\n\n---\n\n### ❌ 404 Not Found — Транзакцію не знайдено\n\n`findTransactionById()` повернув `null` — жоден елемент масиву не співпав з вказаним ID.\n\n```json\n{\n  \"error\": \"Resource not found\",\n  \"message\": \"Transaction with ID 99 does not exist\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `error` | string | Короткий код помилки |\n| `message` | string | Детальне повідомлення з конкретним ID, який не знайдено |"
+          },
+          "response": [
+            {
+              "name": "200 OK — Transaction found",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions/1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions",
+                    "1"
+                  ]
+                }
+              },
+              "body": "{\n  \"id\": 1,\n  \"title\": \"Покупка продуктів\",\n  \"amount\": 450.75,\n  \"category\": \"Їжа\",\n  \"createdAt\": \"2026-06-10T09:15:00+00:00\"\n}"
+            },
+            {
+              "name": "404 Not Found — Transaction does not exist",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions/99",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions",
+                    "99"
+                  ]
+                }
+              },
+              "body": "{\n  \"error\": \"Resource not found\",\n  \"message\": \"Transaction with ID 99 does not exist\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update transaction (PATCH — partial update)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"amount\": 500.00,\n    \"category\": \"Продукти\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/transactions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transactions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1",
+                  "description": "integer — ID транзакції для часткового оновлення"
+                }
+              ]
+            },
+            "description": "# PATCH /api/transactions/{id} — Часткове оновлення транзакції\n\n**Контролер:** `TransactionController@update`\n**Атрибут:** `#[Route('/transactions/{id}', name: 'transactions_update', methods: ['PATCH'])]`\n\nЧасткове оновлення одного або кількох полів існуючої транзакції. Надсилайте лише ті поля, які потрібно змінити — решта збереже попередні значення завдяки `array_merge($transaction, $data)`. JSON парсується через `json_decode($request->getContent(), true)`.\n\n---\n\n## Заголовки запиту\n\n| Заголовок | Значення | Обов'язковий |\n|-----------|----------|---------------|\n| `Content-Type` | `application/json` | ✅ Так |\n\n---\n\n## Path-параметри\n\n| Параметр | Тип | Обов'язковий | Опис |\n|----------|-----|--------------|------|\n| `id` | integer | ✅ Так | ID транзакції, яку потрібно оновити |\n\n---\n\n## Тіло запиту (JSON)\n\nНадсилайте лише ті поля, які змінюються:\n\n| Поле | Тип | Обов'язкове | Опис |\n|------|-----|-------------|------|\n| `title` | string | Ні | Нова назва (якщо змінюється) |\n| `amount` | number | Ні | Нова сума (якщо змінюється) |\n| `category` | string | Ні | Нова категорія (якщо змінюється) |\n\n```json\n{\n  \"amount\": 500.00,\n  \"category\": \"Продукти\"\n}\n```\n\n> ℹ️ Мінімум одне поле повинно бути присутнє. Порожнє тіло поверне 400.\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Часткове оновлення застосовано\n\nПовертає повідомлення та результат злиття — незмінені поля зберігають попередні значення.\n\n```json\n{\n  \"message\": \"Transaction 1 updated successfully\",\n  \"data\": {\n    \"id\": 1,\n    \"title\": \"Покупка продуктів\",\n    \"amount\": 500.00,\n    \"category\": \"Продукти\",\n    \"createdAt\": \"2026-06-10T09:15:00+00:00\"\n  }\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `message` | string | Підтвердження з ID оновленої транзакції |\n| `data` | object | Повний об'єкт транзакції після оновлення |\n| `data.id` | integer | Незмінний ID |\n| `data.title` | string | Попереднє значення (не надсилалось у запиті) |\n| `data.amount` | number | Нове значення з тіла запиту |\n| `data.category` | string | Нове значення з тіла запиту |\n\n---\n\n### ❌ 400 Bad Request — Порожнє тіло\n\n`json_decode()` повернув `null` або порожній масив — тіло запиту відсутнє або не є валідним JSON.\n\n```json\n{ \"error\": \"No data provided\" }\n```\n\n---\n\n### ❌ 404 Not Found — Транзакцію не знайдено\n\n```json\n{ \"error\": \"Transaction not found\" }\n```"
+          },
+          "response": [
+            {
+              "name": "200 OK — Partial update applied",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"amount\": 500.00,\n    \"category\": \"Продукти\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions/1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions",
+                    "1"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"Transaction 1 updated successfully\",\n  \"data\": {\n    \"id\": 1,\n    \"title\": \"Покупка продуктів\",\n    \"amount\": 500.00,\n    \"category\": \"Продукти\",\n    \"createdAt\": \"2026-06-10T09:15:00+00:00\"\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request — No data provided",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": ""
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions/1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions",
+                    "1"
+                  ]
+                }
+              },
+              "body": "{\n  \"error\": \"No data provided\"\n}"
+            },
+            {
+              "name": "404 Not Found — Transaction does not exist",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"amount\": 500.00,\n    \"category\": \"Продукти\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions/99",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions",
+                    "99"
+                  ]
+                }
+              },
+              "body": "{\n  \"error\": \"Transaction not found\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete a transaction",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/transactions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transactions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "2",
+                  "description": "integer — ID транзакції для видалення"
+                }
+              ]
+            },
+            "description": "# DELETE /api/transactions/{id} — Видалити транзакцію\n\n**Контролер:** `TransactionController@delete`\n**Атрибут:** `#[Route('/transactions/{id}', name: 'transactions_delete', methods: ['DELETE'])]`\n\nВидаляє запис транзакції з системи за її ID. Дія незворотна.\n\n> ⚠️ Поточна реалізація не виконує фактичного видалення з постійного сховища — дані зберігаються в `private array $transactions` і скидаються при перезапуску сервера. У продакшн-версії необхідна інтеграція з Doctrine ORM та базою даних.\n\n---\n\n## Заголовки запиту\n\nНе потрібні — ендпоінт не вимагає жодних заголовків.\n\n---\n\n## Path-параметри\n\n| Параметр | Тип | Обов'язковий | Опис |\n|----------|-----|--------------|------|\n| `id` | integer | ✅ Так | ID транзакції, яку потрібно видалити |\n\n---\n\n## Тіло запиту\n\nВідсутнє — DELETE-запит не приймає тіла.\n\n---\n\n## Відповіді\n\n### ✅ 200 OK — Транзакцію видалено\n\nПовертає підтверджувальне повідомлення з ID видаленої транзакції.\n\n```json\n{\n  \"message\": \"Transaction 2 has been deleted\"\n}\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `message` | string | Підтвердження видалення з ID |\n\n> ℹ️ Повертається `200 OK`, а не `204 No Content`, оскільки контролер явно повертає тіло відповіді з повідомленням через `$this->json([...], Response::HTTP_OK)`.\n\n---\n\n### ❌ 404 Not Found — Транзакцію не знайдено\n\n`findTransactionById()` повернув `null` — транзакція з вказаним ID відсутня у масиві `$transactions`.\n\n```json\n{ \"error\": \"Transaction not found\" }\n```\n\n| Поле | Тип | Опис |\n|------|-----|------|\n| `error` | string | Повідомлення про відсутність ресурсу |"
+          },
+          "response": [
+            {
+              "name": "200 OK — Transaction deleted",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions/2",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions",
+                    "2"
+                  ]
+                }
+              },
+              "body": "{\n  \"message\": \"Transaction 2 has been deleted\"\n}"
+            },
+            {
+              "name": "404 Not Found — Transaction does not exist",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/transactions/99",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "transactions",
+                    "99"
+                  ]
+                }
+              },
+              "body": "{\n  \"error\": \"Transaction not found\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
